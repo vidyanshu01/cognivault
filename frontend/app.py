@@ -1,4 +1,4 @@
-"""Streamlit UI for Cognivault – Enterprise Knowledge Assistant (Phase 4)."""
+"""Streamlit UI for Cognivault – Enterprise Knowledge Assistant (Phase 5)."""
 
 import json
 import os
@@ -13,6 +13,17 @@ st.set_page_config(
     page_title="Cognivault – Enterprise Knowledge Assistant",
     page_icon="🧠",
     layout="wide",
+)
+
+st.markdown(
+    """
+    <style>
+    footer, footer *, [data-testid="stFooter"] {visibility: hidden !important; height: 0 !important; display: none !important;}
+    .stAppDeployButton {display: none !important;}
+    [class*="viewerBadge"] {display: none !important;}
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 
@@ -67,6 +78,23 @@ def fetch_documents() -> list[dict[str, Any]]:
         return []
 
 
+def fetch_conversations() -> list[dict[str, Any]]:
+    """Fetch persisted conversation sessions."""
+    try:
+        return _api_request("GET", "/api/v1/conversations", timeout=5)
+    except Exception:
+        return []
+
+
+def load_conversation_messages(session_id: str) -> list[dict[str, Any]]:
+    """Load message history for a specific conversation session."""
+    try:
+        detail = _api_request("GET", f"/api/v1/conversations/{session_id}", timeout=10)
+        return detail.get("messages", [])
+    except Exception:
+        return []
+
+
 def render_citations(citations: list[dict[str, Any]]) -> None:
     """Render expandable citation cards with source metadata and snippets."""
     if not citations:
@@ -83,14 +111,79 @@ def render_citations(citations: list[dict[str, Any]]) -> None:
             st.info(cit["snippet"])
 
 
+def render_tool_calls(tool_calls: list[dict[str, Any]]) -> None:
+    """Render expandable trace of LLM function calls."""
+    if not tool_calls:
+        return
+    with st.expander(f"🔧 Tool Calls ({len(tool_calls)})", expanded=False):
+        for idx, tc in enumerate(tool_calls, start=1):
+            st.markdown(f"**{idx}. `{tc['tool_name']}`** — args: `{tc.get('arguments', {})}`")
+            st.caption(tc.get("result_preview", ""))
+
+
 st.title("🧠 Cognivault – Enterprise Knowledge Assistant")
-st.caption("Cognivault AI • Turn Documents into Intelligence. • Phase 4 – Grounded RAG & Citations")
+st.caption(
+    "Cognivault AI • Turn Documents into Intelligence."
+)
+
+if "active_session_id" not in st.session_state:
+    st.session_state.active_session_id = None
 
 with st.sidebar:
     st.markdown("### Cognivault AI")
     st.caption("Turn Documents into Intelligence.")
     st.divider()
 
+    st.header("Conversation Memory")
+    sessions = fetch_conversations()
+    c_new, c_del = st.columns(2)
+    with c_new:
+        if st.button("+ New Chat", use_container_width=True):
+            try:
+                created = _api_request(
+                    "POST",
+                    "/api/v1/conversations",
+                    json={"title": "New Conversation"},
+                    timeout=5,
+                )
+                st.session_state.active_session_id = created["id"]
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+    with c_del:
+        if st.button(
+            "Delete Chat",
+            use_container_width=True,
+            disabled=st.session_state.active_session_id is None,
+        ):
+            try:
+                _api_request(
+                    "DELETE",
+                    f"/api/v1/conversations/{st.session_state.active_session_id}",
+                    timeout=5,
+                )
+                st.session_state.active_session_id = None
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+
+    if sessions:
+        session_map = {s["id"]: f"{s['title']} ({s['message_count']} msgs)" for s in sessions}
+        if st.session_state.active_session_id not in session_map:
+            st.session_state.active_session_id = sessions[0]["id"]
+        chosen_session = st.selectbox(
+            "Active Session",
+            options=list(session_map.keys()),
+            index=list(session_map.keys()).index(st.session_state.active_session_id),
+            format_func=lambda sid: session_map[sid],
+        )
+        if chosen_session != st.session_state.active_session_id:
+            st.session_state.active_session_id = chosen_session
+            st.rerun()
+    else:
+        st.caption("No saved sessions yet. Your first question creates one automatically.")
+
+    st.divider()
     st.header("System Status")
     if st.button("Refresh Status", use_container_width=True):
         st.rerun()
@@ -100,23 +193,20 @@ with st.sidebar:
         st.error(f"Backend unreachable at `{BACKEND_URL}`")
         st.caption(health["error"])
     else:
-        st.success(f"Backend: {health.get('status', 'unknown').upper()}")
+        status_label = str(health.get("status", "unknown")).upper()
+        if status_label == "OK":
+            st.success(f"Backend: {status_label}")
+        else:
+            st.warning(f"Backend: {status_label}")
+            db_err = (health.get("database") or {}).get("error")
+            if db_err:
+                st.caption(f"Database issue: `{db_err}`")
 
         llm_info = health.get("llm", {})
         if llm_info.get("configured"):
             st.success(f"Gemini API: Ready (`{llm_info.get('model')}`)")
         else:
             st.warning("Gemini API: Missing `LLM_API_KEY` in `.env`")
-
-        db_info = health.get("database", {})
-        if db_info.get("connected"):
-            pgvec = db_info.get("pgvector_version") or "missing"
-            if db_info.get("pgvector_enabled"):
-                st.success(f"PostgreSQL + pgvector ({pgvec})")
-            else:
-                st.warning("PostgreSQL connected, `pgvector` extension not enabled")
-        else:
-            st.warning("PostgreSQL not connected yet")
 
     st.divider()
     st.header("RAG & Model Controls")
@@ -133,9 +223,10 @@ with st.sidebar:
     )
 
     st.divider()
-    st.caption("cognivault.ai • github.com/cognivault")
+    st.caption("cognivault.ai • [github.com/vidyanshu01/cognivault](https://github.com/vidyanshu01/cognivault)")
 
 docs = fetch_documents()
+doc_options = {d["id"]: f"{d['filename']} ({d['chunk_count']} chunks)" for d in docs}
 catalog = fetch_templates()
 templates = catalog.get("templates", [])
 template_map = {t["name"]: t for t in templates}
@@ -145,106 +236,238 @@ schema_names = [s["name"] for s in catalog.get("structured_schemas", [])] or [
     "report",
 ]
 
-tab_rag, tab_kb, tab_templates, tab_structured = st.tabs(
+tab_rag, tab_reports, tab_kb, tab_templates, tab_structured, tab_eval = st.tabs(
     [
-        "🧠 Document Q&A (RAG)",
-        "📄 Knowledge Base (Upload & Index)",
+        "🧠 Assistant & Q&A",
+        "📑 Summarize & Reports",
+        "📄 Knowledge Base",
         "💬 Prompt Templates",
-        "🧩 Structured JSON Output",
+        "🧩 Structured JSON",
+        "📊 RAG Evaluation",
     ]
 )
 
 with tab_rag:
-    if "rag_messages" not in st.session_state:
-        st.session_state.rag_messages = []
-
-    col_scope, col_reset = st.columns([3, 1])
+    col_mode, col_scope = st.columns([1.2, 2])
+    with col_mode:
+        assistant_mode = st.radio(
+            "Execution Mode",
+            options=["Grounded RAG", "Tool-Calling Agent"],
+            horizontal=True,
+            help=(
+                "Grounded RAG retrieves top-k chunks directly. "
+                "Tool-Calling Agent lets Gemini invoke document listing/search/read tools."
+            ),
+        )
     with col_scope:
         if docs:
-            doc_options = {d["id"]: f"{d['filename']} ({d['chunk_count']} chunks)" for d in docs}
             selected_doc_ids = st.multiselect(
-                "Scope Q&A to specific documents (leave empty to search all indexed documents)",
+                "Filter Documents (Grounded RAG mode)",
                 options=list(doc_options.keys()),
                 format_func=lambda doc_id: doc_options[doc_id],
+                disabled=(assistant_mode == "Tool-Calling Agent"),
             )
         else:
             selected_doc_ids = []
             st.info(
-                "No documents indexed yet. Upload PDF, DOCX, or TXT files in the "
-                "**📄 Knowledge Base** tab to enable grounded Document Q&A."
+                "No documents indexed yet. Upload PDF, DOCX, or TXT files in **📄 Knowledge Base**."
             )
-    with col_reset:
-        st.write("")
-        st.write("")
-        if st.button("Clear Q&A History", use_container_width=True):
-            st.session_state.rag_messages = []
-            st.rerun()
 
-    for msg in st.session_state.rag_messages:
+    history_messages = (
+        load_conversation_messages(st.session_state.active_session_id)
+        if st.session_state.active_session_id
+        else []
+    )
+    for msg in history_messages:
         with st.chat_message(msg["role"]):
-            if msg["role"] == "assistant" and msg.get("grounded") is False:
+            meta_dict = msg.get("metadata") or {}
+            if msg["role"] == "assistant" and meta_dict.get("grounded") is False:
                 st.warning("Insufficient matching evidence in uploaded documents.")
             st.markdown(msg["content"])
+            if meta_dict.get("tool_calls"):
+                render_tool_calls(meta_dict["tool_calls"])
             if msg.get("citations"):
                 render_citations(msg["citations"])
-            if msg.get("meta"):
-                st.caption(msg["meta"])
 
-    rag_query = st.chat_input("Ask Cognivault AI a question about your uploaded documents...")
+    rag_query = st.chat_input("Ask Cognivault AI...")
     if rag_query:
-        st.session_state.rag_messages.append({"role": "user", "content": rag_query})
+        if not st.session_state.active_session_id:
+            try:
+                created = _api_request(
+                    "POST",
+                    "/api/v1/conversations",
+                    json={"title": rag_query[:60]},
+                    timeout=5,
+                )
+                st.session_state.active_session_id = created["id"]
+            except Exception:
+                pass
+
         with st.chat_message("user"):
             st.markdown(rag_query)
 
         with st.chat_message("assistant"):
-            with st.spinner("Retrieving relevant chunks and generating cited answer..."):
+            with st.spinner(f"Running {assistant_mode} with conversation memory..."):
+                try:
+                    if assistant_mode == "Tool-Calling Agent":
+                        res = _api_request(
+                            "POST",
+                            "/api/v1/assistant/ask",
+                            json={
+                                "query": rag_query,
+                                "session_id": st.session_state.active_session_id,
+                                "temperature": float(temperature),
+                                "max_tokens": int(max_tokens),
+                            },
+                            timeout=120,
+                        )
+                        st.markdown(res["answer"])
+                        render_tool_calls(res.get("tool_calls", []))
+                        render_citations(res.get("citations", []))
+                        st.caption(
+                            f"Mode: `Tool-Calling Agent` | Tools used: `{len(res.get('tool_calls', []))}` | "
+                            f"Model: `{res['model']}`"
+                        )
+                    else:
+                        res = _api_request(
+                            "POST",
+                            "/api/v1/rag/query",
+                            json={
+                                "query": rag_query,
+                                "session_id": st.session_state.active_session_id,
+                                "top_k": int(rag_top_k),
+                                "min_similarity": float(rag_min_sim),
+                                "document_ids": selected_doc_ids or None,
+                                "temperature": float(temperature),
+                                "max_tokens": int(max_tokens),
+                                "max_input_tokens": int(max_input_tokens),
+                            },
+                            timeout=90,
+                        )
+                        if not res["grounded"]:
+                            st.warning("Insufficient matching evidence in uploaded documents.")
+                        st.markdown(res["answer"])
+                        render_citations(res.get("citations", []))
+                        tokens = res["tokens"]
+                        st.caption(
+                            f"Grounded: `{res['grounded']}` | Citations: `{len(res.get('citations', []))}` | "
+                            f"Model: `{res['model']}` | Input Tokens: `{tokens['estimated_input_tokens']}`"
+                        )
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+
+with tab_reports:
+    col_sum, col_rep = st.columns(2)
+
+    with col_sum:
+        st.subheader("AI Document Summarizer")
+        sum_docs = st.multiselect(
+            "Documents to Summarize (leave empty for all)",
+            options=list(doc_options.keys()),
+            format_func=lambda doc_id: doc_options[doc_id],
+            key="sum_docs",
+        )
+        sum_level = st.radio(
+            "Summary Detail Level",
+            options=["short", "detailed"],
+            format_func=lambda v: "Short (Executive Brief)" if v == "short" else "Detailed Breakdown",
+            horizontal=True,
+        )
+        sum_focus = st.text_input(
+            "Focus Instruction",
+            value="Summarize the key themes, facts, and takeaways.",
+        )
+        if st.button("Generate Summary", type="primary", use_container_width=True):
+            with st.spinner("Generating document summary..."):
                 try:
                     res = _api_request(
                         "POST",
-                        "/api/v1/rag/query",
+                        "/api/v1/reports/summarize",
                         json={
-                            "query": rag_query,
-                            "top_k": int(rag_top_k),
-                            "min_similarity": float(rag_min_sim),
-                            "document_ids": selected_doc_ids or None,
+                            "document_ids": sum_docs or None,
+                            "detail_level": sum_level,
+                            "focus": sum_focus,
                             "temperature": float(temperature),
                             "max_tokens": int(max_tokens),
                             "max_input_tokens": int(max_input_tokens),
                         },
-                        timeout=90,
+                        timeout=120,
                     )
-                    grounded = res["grounded"]
-                    answer = res["answer"]
-                    citations = res.get("citations", [])
-                    tokens = res["tokens"]
-
-                    if not grounded:
-                        st.warning("Insufficient matching evidence in uploaded documents.")
-                    st.markdown(answer)
-                    render_citations(citations)
-
-                    trunc_note = (
-                        " | Context truncated to fit budget"
-                        if tokens.get("context_truncated")
-                        else ""
-                    )
-                    meta = (
-                        f"Grounded: `{grounded}` | Citations: `{len(citations)}` | "
-                        f"Model: `{res['model']}` | Input Tokens: `{tokens['estimated_input_tokens']}` | "
-                        f"Usage: `{tokens.get('llm_usage', {})}`{trunc_note}"
-                    )
-                    st.caption(meta)
-                    st.session_state.rag_messages.append(
-                        {
-                            "role": "assistant",
-                            "content": answer,
-                            "grounded": grounded,
-                            "citations": citations,
-                            "meta": meta,
-                        }
-                    )
+                    st.session_state["last_summary"] = res
                 except Exception as exc:
                     st.error(str(exc))
+
+        if "last_summary" in st.session_state:
+            s_res = st.session_state["last_summary"]
+            st.markdown(s_res["summary"])
+            render_citations(s_res.get("citations", []))
+            st.download_button(
+                "Download Summary (.md)",
+                data=s_res["summary"],
+                file_name=f"cognivault_summary_{s_res['detail_level']}.md",
+                mime="text/markdown",
+            )
+
+    with col_rep:
+        st.subheader("Professional Report Generator")
+        rep_docs = st.multiselect(
+            "Source Documents for Report (leave empty for all)",
+            options=list(doc_options.keys()),
+            format_func=lambda doc_id: doc_options[doc_id],
+            key="rep_docs",
+        )
+        rep_objective = st.text_area(
+            "Report Objective / Topic",
+            height=90,
+            placeholder="e.g., Prepare an executive risk and readiness report based on our Q4 policy documents.",
+        )
+        if st.button("Generate Enterprise Report", type="primary", use_container_width=True):
+            if not rep_objective.strip():
+                st.warning("Enter a report objective first.")
+            else:
+                with st.spinner("Synthesizing structured report..."):
+                    try:
+                        res = _api_request(
+                            "POST",
+                            "/api/v1/reports/generate",
+                            json={
+                                "objective": rep_objective,
+                                "document_ids": rep_docs or None,
+                                "top_k": max(5, int(rag_top_k)),
+                                "temperature": float(temperature),
+                                "max_tokens": int(max_tokens),
+                                "max_input_tokens": int(max_input_tokens),
+                            },
+                            timeout=120,
+                        )
+                        st.session_state["last_report"] = res
+                    except Exception as exc:
+                        st.error(str(exc))
+
+        if "last_report" in st.session_state:
+            r_res = st.session_state["last_report"]
+            st.markdown(r_res["markdown"])
+            render_citations(r_res.get("citations", []))
+            with st.expander("View Report JSON", expanded=False):
+                st.json(r_res["report"])
+            d1, d2 = st.columns(2)
+            with d1:
+                st.download_button(
+                    "Download Report (.md)",
+                    data=r_res["markdown"],
+                    file_name="cognivault_report.md",
+                    mime="text/markdown",
+                    use_container_width=True,
+                )
+            with d2:
+                st.download_button(
+                    "Download Report (.json)",
+                    data=json.dumps(r_res["report"], indent=2),
+                    file_name="cognivault_report.json",
+                    mime="application/json",
+                    use_container_width=True,
+                )
 
 with tab_kb:
     col_upload, col_docs = st.columns([1, 1.3])
@@ -498,5 +721,65 @@ with tab_structured:
                         file_name=f"{schema_choice}_output.json",
                         mime="application/json",
                     )
+                except Exception as exc:
+                    st.error(str(exc))
+
+with tab_eval:
+    st.subheader("RAG Grounding & Quality Evaluation")
+    st.caption(
+        "Run deterministic citation/keyword metrics plus optional Gemini LLM-as-a-Judge scoring."
+    )
+    eval_query = st.text_input(
+        "Test Question",
+        placeholder="e.g., What are the key security requirements or travel reimbursement limits?",
+    )
+    eval_keywords_raw = st.text_input(
+        "Expected Keywords (comma-separated, optional)",
+        placeholder="e.g., encryption, MFA, 250",
+    )
+    run_judge = st.checkbox("Run Gemini LLM-as-a-Judge (Faithfulness, Relevance, Citation Accuracy)", value=True)
+
+    if st.button("Evaluate RAG Pipeline", type="primary"):
+        if not eval_query.strip():
+            st.warning("Enter a test question first.")
+        else:
+            expected_kws = [k.strip() for k in eval_keywords_raw.split(",") if k.strip()]
+            with st.spinner("Running RAG and computing evaluation metrics..."):
+                try:
+                    ev = _api_request(
+                        "POST",
+                        "/api/v1/evaluate/rag",
+                        json={
+                            "query": eval_query,
+                            "expected_keywords": expected_kws,
+                            "run_llm_judge": run_judge,
+                            "top_k": int(rag_top_k),
+                            "min_similarity": float(rag_min_sim),
+                        },
+                        timeout=120,
+                    )
+                    det = ev["deterministic"]
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric("Retrieved Sources", det["retrieved_count"])
+                    m2.metric("Avg Similarity", f"{det['avg_similarity']:.3f}")
+                    m3.metric("Citation Coverage", f"{det['citation_coverage'] * 100:.0f}%")
+                    m4.metric("Invalid Citations", len(det["invalid_citation_ids"]))
+
+                    if det.get("keyword_recall_answer") is not None:
+                        k1, k2 = st.columns(2)
+                        k1.metric("Keyword Recall (Context)", f"{det['keyword_recall_context'] * 100:.0f}%")
+                        k2.metric("Keyword Recall (Answer)", f"{det['keyword_recall_answer'] * 100:.0f}%")
+
+                    if ev.get("judge"):
+                        j = ev["judge"]
+                        j1, j2, j3 = st.columns(3)
+                        j1.metric("Faithfulness (1–5)", j["faithfulness_score"])
+                        j2.metric("Relevance (1–5)", j["relevance_score"])
+                        j3.metric("Citation Accuracy (1–5)", j["citation_accuracy_score"])
+                        st.info(f"**Judge Reasoning:** {j['reasoning']}")
+
+                    st.markdown("**Generated Answer:**")
+                    st.markdown(ev["answer"])
+                    render_citations(ev.get("citations", []))
                 except Exception as exc:
                     st.error(str(exc))

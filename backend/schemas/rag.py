@@ -24,6 +24,7 @@ class RAGQueryRequest(BaseModel):
     """Request payload for retrieval-augmented document Q&A."""
 
     query: str = Field(..., min_length=1, max_length=8000)
+    session_id: str | None = Field(default=None)
     top_k: int | None = Field(default=None, ge=1, le=20)
     min_similarity: float | None = Field(default=None, ge=0.0, le=1.0)
     document_ids: list[str] | None = Field(default=None)
@@ -36,6 +37,7 @@ class RAGQueryResponse(BaseModel):
     """Grounded RAG answer paired with retrieved source citations and token stats."""
 
     query: str
+    session_id: str | None = None
     answer: str
     grounded: bool
     citations: list[Citation] = Field(default_factory=list)

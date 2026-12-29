@@ -21,6 +21,7 @@ def rag_query(
         return answer_with_rag(
             db=db,
             query=payload.query,
+            session_id=payload.session_id,
             top_k=payload.top_k,
             min_similarity=payload.min_similarity,
             document_ids=payload.document_ids,

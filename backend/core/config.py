@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     llm_max_input_tokens: int = Field(default=12000, ge=256)
 
     # Document Intelligence & Embeddings (Phase 3)
-    embedding_model: str = Field(default="sentence-transformers/all-MiniLM-L6-v2")
-    embedding_dimension: int = Field(default=384, ge=1)
+    embedding_model: str = Field(default="BAAI/bge-base-en-v1.5")
+    embedding_dimension: int = Field(default=768, ge=1)
     chunk_size: int = Field(default=800, ge=100, le=8000)
     chunk_overlap: int = Field(default=150, ge=0, le=2000)
     max_upload_size_mb: int = Field(default=25, ge=1, le=200)

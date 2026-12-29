@@ -1,72 +1,96 @@
 # Cognivault – Enterprise Knowledge Assistant
 
-**Cognivault AI** — *Turn Documents into Intelligence.* (`cognivault.ai` • GitHub: `cognivault`)
+**Cognivault AI** — *Turn Documents into Intelligence.*
+Website: `cognivault.ai` | GitHub: [github.com/vidyanshu01/cognivault](https://github.com/vidyanshu01/cognivault)
 
-An AI-powered RAG application built with **FastAPI**, **Streamlit**, **LangChain**, **Gemini API** (OpenAI-compatible endpoint), **Hugging Face Embeddings**, and **PostgreSQL + pgvector**.
+> 📘 **Full Technical Reference:** See [docs/ARCHITECTURE_AND_REFERENCE.md](docs/ARCHITECTURE_AND_REFERENCE.md) for a complete walkthrough of how the website works along with all parameters, environment settings, ORM models, API schemas, and service methods.
 
-## Current Progress
+Cognivault is a full-stack, production-ready **Retrieval-Augmented Generation (RAG)** platform where users upload enterprise **PDF, DOCX, and TXT** documents to ask citation-backed questions, run multi-turn conversations with persistent memory, invoke LLM tool calls, generate short or detailed summaries, export structured JSON/Markdown reports, and evaluate RAG grounding quality.
 
-### Phase 1 – Foundation
-- Centralized configuration via `.env` and `pydantic-settings`
-- FastAPI backend with `/health` (checks PostgreSQL, `pgvector`, and Gemini config) and `/api/v1/chat/ping`
-- LangChain `ChatOpenAI` integration pointing to Gemini's OpenAI-compatible API (`https://generativelanguage.googleapis.com/v1beta/openai/`)
-- Docker Compose stack for `pgvector/pgvector:pg16`, FastAPI, and Streamlit
+---
 
-### Phase 2 – LLM Applications
-- Task-specific LangChain prompt templates (`qa`, `summarize_short`, `summarize_detailed`, `extract_insights`, `report`)
-- Token counting and context-window budgeting via `backend/services/token_manager.py`
-- Pydantic-validated structured JSON generation (`insights`, `summary`, `report`) with automatic JSON fallback
-- Phase 2 API endpoints: `GET /api/v1/llm/templates`, `POST /api/v1/llm/generate`, `POST /api/v1/llm/structured`
-- Multi-tab Streamlit UI for testing prompt templates, temperature/token parameters, and downloadable structured JSON
+## Architecture
 
-### Phase 3 – Document Intelligence
-- Multi-format document parsing for PDF (`pypdf`), DOCX (`python-docx`), and TXT (`backend/services/document_parser.py`)
-- Metadata-preserving overlapping chunking via LangChain `RecursiveCharacterTextSplitter` (`backend/services/chunker.py`)
-- Hugging Face `sentence-transformers/all-MiniLM-L6-v2` embeddings (`backend/services/embeddings.py`)
-- PostgreSQL + `pgvector` ORM schema (`documents` & `document_chunks` with HNSW cosine index)
-- Phase 3 API endpoints: `POST /api/v1/documents/upload`, `GET /api/v1/documents`, `GET /api/v1/documents/{id}/chunks`, `DELETE /api/v1/documents/{id}`, `POST /api/v1/documents/search`
-- Streamlit **Knowledge Base** tab for uploading, inspecting, deleting, and vector-searching documents
+```
+[Streamlit Dashboard] ──REST/JSON──▶ [FastAPI Backend (v1.0.0)]
+                                         │
+       ┌─────────────────────────────────┼─────────────────────────────────┐
+       ▼                                 ▼                                 ▼
+[Document Intelligence]          [RAG, Memory & Tools]            [Gemini LLM Gateway]
+• PDF / DOCX / TXT Parser        • Cosine Similarity Search       • OpenAI-compatible API
+• Recursive Text Chunker         • Token-Budgeted Context         • Prompt Templates
+• FastEmbed ONNX Embeddings      • PostgreSQL Chat Memory         • Structured JSON Output
+  (BAAI/bge-base-en-v1.5)        • LangChain Tool Calling         • LLM-as-a-Judge Eval
+       │                                 │
+       └──────────────▶ [PostgreSQL 16 + pgvector (HNSW)] ◀────────────────┘
+```
 
-### Phase 4 – RAG Implementation
-- End-to-end grounded Q&A pipeline (`backend/services/rag_service.py`) combining `pgvector` retrieval, similarity thresholding, token-budgeted context assembly, and strict citation prompting
-- Phase 4 API endpoint: `POST /api/v1/rag/query` returning grounded status, inline `[Source N]` citations, and token usage
-- Streamlit **Document Q&A (RAG)** tab with document filtering, retrieval controls, and expandable source citation cards
+---
 
-## Quick Start
+## Core Features
 
-### 1. Configure Environment
-Copy `.env.example` to `.env` and set your Gemini API key:
+| Capability | Implementation |
+| :--- | :--- |
+| **Document Q&A (RAG)** | Semantic retrieval from `pgvector` with similarity thresholding and inline `[Source N]` citations |
+| **Multi-Format Ingestion** | Extracts text & page/section metadata from `.pdf`, `.docx`, and `.txt` with SHA-256 deduplication |
+| **High-Accuracy Embeddings** | `BAAI/bge-base-en-v1.5` (768-dim) via lightweight ONNX Runtime (`fastembed`, no PyTorch bloat) |
+| **Conversation Memory** | PostgreSQL-persisted sessions (`conversation_sessions` & `conversation_messages`) + follow-up contextualization |
+| **Function Calling Agent** | Gemini tool calling (`list_knowledge_documents`, `search_documents_semantic`, `read_document_chunks`) |
+| **AI Summarization** | Grounded short (executive brief) and detailed thematic summaries with source citations |
+| **Report Generation** | Structured JSON (`ReportStructuredOutput`) + downloadable Markdown enterprise reports |
+| **Structured JSON Extraction** | Pydantic-validated outputs for `insights`, `summary`, and `report` schemas |
+| **RAG Evaluation** | Deterministic citation coverage/keyword recall + Gemini LLM-as-a-Judge scoring |
+| **Observability & Safety** | `X-Request-ID` & latency headers, structured logging, global DB/error handlers |
+
+---
+
+## Quick Start (Docker Compose)
+
+### 1. Configure `.env`
+Copy `.env.example` to `.env` (already initialized if present) and set your Gemini API key:
 ```powershell
 Copy-Item .env.example .env
 ```
-Update `LLM_API_KEY` in `.env` with your key from Google AI Studio.
+Update `LLM_API_KEY` in `.env`. Adjust `POSTGRES_PORT`, `BACKEND_PORT`, or `FRONTEND_PORT` if local ports are already in use.
 
-### 2. Option A: Run Everything with Docker Compose
+### 2. Start All Services
 ```powershell
 docker compose up --build
 ```
-- Streamlit UI: http://localhost:8501
-- FastAPI Docs: http://localhost:8001/docs (or your configured `BACKEND_PORT`)
-- Health Check: http://localhost:8001/health
+* **Cognivault UI (Streamlit):** http://localhost:8501
+* **FastAPI Swagger Docs:** http://localhost:8001/docs *(or your configured `BACKEND_PORT`)*
+* **Health Check:** http://localhost:8001/health
 
-Run Phase 2 unit tests inside the backend container:
+### 3. Run Unit & Integration Tests
 ```powershell
 docker compose run --rm backend python -m unittest discover -s tests -v
 ```
 
-### 3. Option B: Run Locally with PostgreSQL in Docker
-Start just the `pgvector` database:
-```powershell
-docker compose up -d db
-```
-Create a virtual environment and install dependencies:
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-Run FastAPI and Streamlit in separate terminals:
-```powershell
-uvicorn backend.main:app --reload --port 8000
-streamlit run frontend/app.py
-```
+---
+
+## API Reference
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Check FastAPI, Gemini API config, and PostgreSQL/`pgvector` status |
+| `POST` | `/api/v1/documents/upload` | Upload, parse, chunk, embed, and store PDF/DOCX/TXT |
+| `GET` | `/api/v1/documents` | List indexed documents |
+| `GET` | `/api/v1/documents/{id}/chunks` | Inspect stored chunks for a document |
+| `DELETE` | `/api/v1/documents/{id}` | Delete a document and its vectors |
+| `POST` | `/api/v1/documents/search` | Semantic vector search preview |
+| `POST` | `/api/v1/rag/query` | Grounded RAG Q&A with `[Source N]` citations & memory |
+| `POST` | `/api/v1/assistant/ask` | Tool-calling assistant mode with execution traces |
+| `GET/POST` | `/api/v1/conversations` | Manage persisted conversation sessions |
+| `POST` | `/api/v1/reports/summarize` | Short or detailed grounded document summarization |
+| `POST` | `/api/v1/reports/generate` | Structured JSON + Markdown enterprise report generation |
+| `GET` | `/api/v1/llm/templates` | List prompt templates & structured JSON schemas |
+| `POST` | `/api/v1/llm/generate` | Run a specific prompt template with token budgeting |
+| `POST` | `/api/v1/llm/structured` | Generate Pydantic-validated JSON output |
+| `POST` | `/api/v1/evaluate/rag` | Deterministic + LLM-judge RAG quality evaluation |
+
+---
+
+## Deployment Notes
+* **Database Persistence:** PostgreSQL data is persisted in the `pgdata` Docker volume; FastEmbed ONNX model weights are cached in `hf_cache`.
+* **Switching LLM Providers:** Because Cognivault uses an OpenAI-compatible client (`langchain-openai`), you can switch between **Gemini API**, **OpenRouter**, **OpenAI**, or **Ollama** purely via `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in `.env`.
+* **Production Hardening:** Before exposing publicly, set restrictive CORS `allow_origins` in `backend/main.py`, add authentication/reverse-proxy TLS (Nginx/Caddy/Cloudflare), and remove development bind-mounts from `docker-compose.yml` if deploying immutable images.

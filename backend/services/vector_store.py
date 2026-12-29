@@ -57,15 +57,6 @@ def ingest_document(
         )
 
     content_hash = hashlib.sha256(content_bytes).hexdigest()
-    existing_doc = db.scalar(
-        select(Document).where(Document.content_hash == content_hash).limit(1)
-    )
-    if existing_doc is not None:
-        return IngestResult(
-            document=_to_document_summary(existing_doc),
-            duplicate_detected=True,
-        )
-
     parsed_doc = parse_document_bytes(filename=filename, content=content_bytes)
     chunks = chunk_parsed_document(
         parsed_doc,
@@ -74,6 +65,15 @@ def ingest_document(
     )
     if not chunks:
         raise ValueError(f"No chunks were produced from '{filename}'.")
+
+    existing_doc = db.scalar(
+        select(Document).where(Document.content_hash == content_hash).limit(1)
+    )
+    if existing_doc is not None:
+        return IngestResult(
+            document=_to_document_summary(existing_doc),
+            duplicate_detected=True,
+        )
 
     vectors = embed_texts([chunk.content for chunk in chunks])
 
