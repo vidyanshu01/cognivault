@@ -1,3 +1,12 @@
+---
+title: Cognivault – Enterprise Knowledge Assistant
+emoji: 🧠
+colorFrom: indigo
+colorTo: cyan
+sdk: docker
+app_port: 7860
+---
+
 # Cognivault – Enterprise Knowledge Assistant
 
 **Cognivault AI** — *Turn Documents into Intelligence.*

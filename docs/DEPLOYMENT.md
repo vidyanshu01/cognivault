@@ -20,72 +20,48 @@ This guide covers pushing **Cognivault – Enterprise Knowledge Assistant** to G
 
 ---
 
-## 2. Option 2 (Recommended Fast Free Stack): Neon + Cloud Run / Koyeb + Streamlit Community Cloud
+## 2. Option 1 (Recommended — 16 GB RAM, Zero OOM, Single Container): Hugging Face Spaces + Neon Postgres
 
-Splitting the database, backend, and frontend across purpose-built free tiers avoids Render's 30-day Postgres expiration and gives much faster UI loading:
+Running both FastAPI (`127.0.0.1:8000`) and Streamlit (`0.0.0.0:7860`) inside one **Hugging Face Space** gives you **2 vCPUs + 16 GB RAM** free, fast `localhost` communication, and full **`BAAI/bge-base-en-v1.5` (768-dim)** embeddings.
 
-### Step A: Database — Neon PostgreSQL (`pgvector`, Free 1 GB, Never Expires)
-1. Create a free project at [neon.tech](https://neon.tech) (PostgreSQL 16).
+### Step A: Create Free `pgvector` Database on Neon
+1. Sign up at [neon.tech](https://neon.tech) and create a free PostgreSQL 16 project (1 GB storage, `pgvector` pre-installed, never expires).
 2. Copy your **Connection String** (`postgresql://...?sslmode=require`).
-   * Cognivault automatically normalizes `postgresql://` → `postgresql+psycopg://` and enables `CREATE EXTENSION IF NOT EXISTS vector` on startup.
 
-### Step B: Backend — FastAPI (`docker/backend.Dockerfile`)
-Deploy the backend container on **Google Cloud Run** (2M requests/mo free, up to 2–4 GiB RAM) or **Koyeb** (free tier, 1–5s wake):
+### Step B: Create Hugging Face Docker Space
+1. Go to [huggingface.co/new-space](https://huggingface.co/new-space).
+2. Set:
+   * **Space name:** `cognivault`
+   * **Select the Space SDK:** **Docker** (Blank)
+   * **Space hardware:** **CPU basic · 2 vCPU · 16 GB** (Free)
+3. Open your new Space's **Settings → Variables and secrets** and add two **Secrets**:
+   * `DATABASE_URL` = `<YOUR_NEON_CONNECTION_STRING>`
+   * `LLM_API_KEY` = `<YOUR_GEMINI_API_KEY>`
+   *(Optional Variable: `LLM_MODEL` = `gemini-2.5-flash`)*
 
-* **Google Cloud Run (Best RAM & Speed — supports `BAAI/bge-base-en-v1.5` 768-dim):**
-  1. Install [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and run:
-     ```powershell
-     gcloud auth login
-     gcloud run deploy cognivault-backend `
-       --source . `
-       --region us-central1 `
-       --allow-unauthenticated `
-       --memory 2Gi `
-       --set-env-vars "APP_ENV=production,LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/,LLM_MODEL=gemini-2.5-flash,EMBEDDING_MODEL=BAAI/bge-base-en-v1.5,EMBEDDING_DIMENSION=768" `
-       --set-env-vars "DATABASE_URL=<YOUR_NEON_URL>,LLM_API_KEY=<YOUR_GEMINI_API_KEY>"
-     ```
-     *(Make sure Cloud Run uses `docker/backend.Dockerfile`, e.g., copy it to `Dockerfile` temporarily or deploy via Cloud Build.)*
-* **Or Koyeb / Render Free (`512 MB` RAM — use `BAAI/bge-small-en-v1.5`):**
-  * Repository: `vidyanshu01/cognivault` (`main`), Dockerfile: `docker/backend.Dockerfile`
-  * Environment variables:
-    * `DATABASE_URL` = `<YOUR_NEON_URL>`
-    * `LLM_API_KEY` = `<YOUR_GEMINI_API_KEY>`
-    * `LLM_BASE_URL` = `https://generativelanguage.googleapis.com/v1beta/openai/`
-    * `LLM_MODEL` = `gemini-2.5-flash`
-    * `EMBEDDING_MODEL` = `BAAI/bge-small-en-v1.5`
-    * `EMBEDDING_DIMENSION` = `384`
-  * Health check path: `/health`
+### Step C: Push Code to Your Hugging Face Space
+In PowerShell inside this repository (replace `<HF_USERNAME>` with your Hugging Face username and use a Hugging Face **Write** access token as the password if prompted):
+```powershell
+git remote add hf https://huggingface.co/spaces/<HF_USERNAME>/cognivault
+git push hf main
+```
+Hugging Face automatically reads the YAML header in [README.md](../README.md) (`sdk: docker`, `app_port: 7860`), builds the root [Dockerfile](../Dockerfile), starts FastAPI + Streamlit via [start_space.py](../docker/start_space.py), and serves Cognivault at `https://<HF_USERNAME>-cognivault.hf.space`!
 
-Copy the live backend HTTPS URL (e.g., `https://cognivault-backend-xxxx.run.app` or `https://cognivault-backend-d0sc.onrender.com`).
+---
 
-### Step C: Frontend — Streamlit Community Cloud (Free & Fast)
-1. Go to [share.streamlit.io](https://share.streamlit.io) and click **Create app**.
-2. Select:
-   * **Repository:** `vidyanshu01/cognivault`
-   * **Branch:** `main`
-   * **Main file path:** `frontend/app.py` *(Streamlit Cloud automatically uses `frontend/requirements.txt` for fast ~20s builds!)*
-3. Open **Advanced settings → Secrets** and add:
+## 3. Option 2 (Split Free Stack): Neon + Cloud Run / Koyeb + Streamlit Community Cloud
+
+If you prefer hosting the UI on **Streamlit Community Cloud**:
+1. **Database:** Create a free PostgreSQL 16 DB on [neon.tech](https://neon.tech).
+2. **Backend:** Deploy `docker/backend.Dockerfile` to **Google Cloud Run** (`--memory 2Gi`, `EMBEDDING_MODEL=BAAI/bge-base-en-v1.5`) or **Koyeb Free** (`512 MB` RAM, `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5`, `EMBEDDING_DIMENSION=384`) with `DATABASE_URL` and `LLM_API_KEY`.
+3. **Frontend:** Go to [share.streamlit.io](https://share.streamlit.io) → Repository `vidyanshu01/cognivault`, Branch `main`, Main file path `frontend/app.py` (automatically uses `frontend/requirements.txt`), and set Secret:
    ```toml
    BACKEND_URL = "https://your-backend-url-here"
    ```
-4. Click **Deploy!**
 
 ---
 
-## 3. Alternative A: Render Blueprint (`render.yaml`)
+## 4. Alternative: Render Blueprint (`render.yaml`) or Cloud VM
 
-The repository also includes [render.yaml](../render.yaml) for one-click deployment on [dashboard.render.com](https://dashboard.render.com) (**New + → Blueprint**). Note that Render Free web services have a 512 MB RAM cap (configured with `BAAI/bge-small-en-v1.5`), and Render Free Postgres expires after 30 days.
-
----
-
-## 4. Alternative B: Cloud VM (AWS EC2 / DigitalOcean / Oracle Cloud Always Free)
-
-For full control with persistent volumes (`pgdata` and `hf_cache`):
-```bash
-git clone https://github.com/vidyanshu01/cognivault.git
-cd cognivault
-cp .env.example .env
-nano .env  # Set LLM_API_KEY and strong POSTGRES_PASSWORD
-docker compose up -d --build
-```
-Place **Caddy** or **Nginx** in front of port `8501` (Streamlit) and `8001` (FastAPI) with HTTPS/TLS enabled.
+* **Render Blueprint:** Uses [render.yaml](../render.yaml) (configured for 512 MB free tier with `BAAI/bge-small-en-v1.5`; free Render Postgres expires after 30 days).
+* **Cloud VM (Oracle Always Free 24 GB / AWS EC2 / DigitalOcean):** Clone the repo, configure `.env`, and run `docker compose up -d --build`.
