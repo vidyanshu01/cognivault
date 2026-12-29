@@ -1,5 +1,7 @@
 """Streamlit UI for Cognivault – Enterprise Knowledge Assistant (Phase 5)."""
 
+from datetime import datetime, timezone
+import html
 import json
 import os
 from typing import Any
@@ -7,7 +9,12 @@ from typing import Any
 import requests
 import streamlit as st
 
-BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
+_raw_backend_url = os.getenv("BACKEND_URL", "http://localhost:8000").strip().rstrip("/")
+BACKEND_URL = (
+    _raw_backend_url
+    if _raw_backend_url.startswith(("http://", "https://"))
+    else f"http://{_raw_backend_url}"
+)
 
 st.set_page_config(
     page_title="Cognivault – Enterprise Knowledge Assistant",
@@ -21,6 +28,116 @@ st.markdown(
     footer, footer *, [data-testid="stFooter"] {visibility: hidden !important; height: 0 !important; display: none !important;}
     .stAppDeployButton {display: none !important;}
     [class*="viewerBadge"] {display: none !important;}
+
+    /* Hide empty marker container inside docked composer */
+    div[data-testid="stElementContainer"]:has(#cv-composer) {
+        display: none !important;
+    }
+
+    /* Docked Antigravity-style bottom chat composer in Assistant & Q&A tab */
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] #cv-composer) {
+        position: fixed !important;
+        bottom: 14px !important;
+        left: calc(50% + 9.5rem) !important;
+        transform: translateX(-50%) !important;
+        width: min(860px, calc(100vw - 23rem)) !important;
+        z-index: 999 !important;
+        background: #14171f !important;
+        border: 1px solid #2c3240 !important;
+        border-radius: 16px !important;
+        padding: 10px 14px 8px 14px !important;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55) !important;
+        gap: 0.45rem !important;
+    }
+
+    [data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="false"])
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] #cv-composer) {
+        left: 50% !important;
+        width: min(860px, calc(100vw - 4rem)) !important;
+    }
+
+    @media (max-width: 900px) {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] #cv-composer) {
+            left: 50% !important;
+            width: calc(100vw - 2rem) !important;
+        }
+    }
+
+    /* Compact controls inside the docked composer bar */
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] #cv-composer)
+        [data-testid="stChatInput"] {
+        margin-bottom: 2px !important;
+    }
+
+    /* Hide assistant chat avatar and keep responses cleanly left-aligned */
+    [data-testid="stChatMessageAvatarUser"],
+    [data-testid="stChatMessageAvatarAssistant"] {
+        display: none !important;
+    }
+
+    [data-testid="stChatMessage"] {
+        background: transparent !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        gap: 0 !important;
+    }
+
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"])
+        [data-testid="stChatMessageContent"] {
+        max-width: 92% !important;
+        margin-right: auto !important;
+        padding: 0.2rem 0 !important;
+    }
+
+    div[data-testid="stElementContainer"]:has(.cv-user-row),
+    div[data-testid="stMarkdown"]:has(.cv-user-row),
+    div[data-testid="stMarkdownContainer"]:has(.cv-user-row) {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .cv-user-row {
+        display: flex !important;
+        justify-content: flex-end !important;
+        width: 100% !important;
+        margin: 0.45rem 0 0.85rem 0 !important;
+    }
+
+    .cv-user-bubble {
+        background: #1d3b72 !important;
+        color: #f8fafc !important;
+        border-radius: 18px !important;
+        padding: 10px 16px !important;
+        max-width: 72% !important;
+        width: fit-content !important;
+        line-height: 1.45 !important;
+        word-break: break-word !important;
+        text-align: left !important;
+    }
+
+    /* Clean flat list styling for sidebar conversation rows */
+    [data-testid="stSidebar"] button[kind="tertiary"] {
+        justify-content: flex-start !important;
+        text-align: left !important;
+        padding: 0.28rem 0.5rem !important;
+        border-radius: 8px !important;
+        font-size: 0.86rem !important;
+        color: #d4d8e1 !important;
+    }
+    [data-testid="stSidebar"] button[kind="tertiary"]:hover {
+        background: rgba(255, 255, 255, 0.06) !important;
+    }
+    [data-testid="stSidebar"] button[kind="secondary"].cv-active-conv,
+    [data-testid="stSidebar"] div:has(#cv-sidebar-list) button[kind="primary"] {
+        justify-content: flex-start !important;
+        text-align: left !important;
+        background: #232733 !important;
+        border: 1px solid #343a4a !important;
+        color: #ffffff !important;
+        border-radius: 8px !important;
+        padding: 0.28rem 0.5rem !important;
+        font-size: 0.86rem !important;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -95,6 +212,15 @@ def load_conversation_messages(session_id: str) -> list[dict[str, Any]]:
         return []
 
 
+def render_user_bubble(text: str) -> None:
+    """Render a right-aligned user chat bubble without avatar icons."""
+    safe_text = html.escape(text).replace("\n", "<br>")
+    st.markdown(
+        f'<div class="cv-user-row"><div class="cv-user-bubble">{safe_text}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def render_citations(citations: list[dict[str, Any]]) -> None:
     """Render expandable citation cards with source metadata and snippets."""
     if not citations:
@@ -121,6 +247,26 @@ def render_tool_calls(tool_calls: list[dict[str, Any]]) -> None:
             st.caption(tc.get("result_preview", ""))
 
 
+def _format_relative_age(iso_timestamp: str | None) -> str:
+    """Format an ISO timestamp into compact relative age (e.g. 15m, 2h, 3d)."""
+    if not iso_timestamp:
+        return ""
+    try:
+        dt = datetime.fromisoformat(iso_timestamp.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        delta_sec = max(0, int((datetime.now(timezone.utc) - dt).total_seconds()))
+        if delta_sec < 60:
+            return "now"
+        if delta_sec < 3600:
+            return f"{delta_sec // 60}m"
+        if delta_sec < 86400:
+            return f"{delta_sec // 3600}h"
+        return f"{delta_sec // 86400}d"
+    except Exception:
+        return ""
+
+
 st.title("🧠 Cognivault – Enterprise Knowledge Assistant")
 st.caption(
     "Cognivault AI • Turn Documents into Intelligence."
@@ -128,99 +274,117 @@ st.caption(
 
 if "active_session_id" not in st.session_state:
     st.session_state.active_session_id = None
+st.session_state.setdefault("show_all_sessions", False)
+st.session_state.setdefault("rag_top_k", 5)
+st.session_state.setdefault("rag_min_sim", 0.2)
+st.session_state.setdefault("llm_temperature", 0.1)
+st.session_state.setdefault("llm_max_tokens", 1536)
+st.session_state.setdefault("llm_max_input_tokens", 12000)
 
 with st.sidebar:
-    st.markdown("### Cognivault AI")
-    st.caption("Turn Documents into Intelligence.")
-    st.divider()
-
-    st.header("Conversation Memory")
-    sessions = fetch_conversations()
-    c_new, c_del = st.columns(2)
-    with c_new:
-        if st.button("+ New Chat", use_container_width=True):
-            try:
-                created = _api_request(
-                    "POST",
-                    "/api/v1/conversations",
-                    json={"title": "New Conversation"},
-                    timeout=5,
-                )
-                st.session_state.active_session_id = created["id"]
-                st.rerun()
-            except Exception as exc:
-                st.error(str(exc))
-    with c_del:
-        if st.button(
-            "Delete Chat",
-            use_container_width=True,
-            disabled=st.session_state.active_session_id is None,
-        ):
-            try:
-                _api_request(
-                    "DELETE",
-                    f"/api/v1/conversations/{st.session_state.active_session_id}",
-                    timeout=5,
-                )
-                st.session_state.active_session_id = None
-                st.rerun()
-            except Exception as exc:
-                st.error(str(exc))
-
-    if sessions:
-        session_map = {s["id"]: f"{s['title']} ({s['message_count']} msgs)" for s in sessions}
-        if st.session_state.active_session_id not in session_map:
-            st.session_state.active_session_id = sessions[0]["id"]
-        chosen_session = st.selectbox(
-            "Active Session",
-            options=list(session_map.keys()),
-            index=list(session_map.keys()).index(st.session_state.active_session_id),
-            format_func=lambda sid: session_map[sid],
-        )
-        if chosen_session != st.session_state.active_session_id:
-            st.session_state.active_session_id = chosen_session
-            st.rerun()
-    else:
-        st.caption("No saved sessions yet. Your first question creates one automatically.")
-
-    st.divider()
-    st.header("System Status")
-    if st.button("Refresh Status", use_container_width=True):
-        st.rerun()
+    st.markdown(
+        """
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+          <div style="width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#4f46e5,#06b6d4);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/>
+              <path d="M12 22V12"/>
+              <path d="M21 7l-9 5-9-5"/>
+            </svg>
+          </div>
+          <span style="font-size:1.15rem;font-weight:700;letter-spacing:-0.01em;">Cognivault AI</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     health = fetch_health()
-    if "error" in health:
-        st.error(f"Backend unreachable at `{BACKEND_URL}`")
-        st.caption(health["error"])
-    else:
-        status_label = str(health.get("status", "unknown")).upper()
-        if status_label == "OK":
-            st.success(f"Backend: {status_label}")
+    st_col1, st_col2 = st.columns([4, 1])
+    with st_col1:
+        if "error" in health:
+            st.caption("🔴 System: Offline")
+            st.caption(health["error"])
         else:
-            st.warning(f"Backend: {status_label}")
-            db_err = (health.get("database") or {}).get("error")
-            if db_err:
-                st.caption(f"Database issue: `{db_err}`")
-
-        llm_info = health.get("llm", {})
-        if llm_info.get("configured"):
-            st.success(f"Gemini API: Ready (`{llm_info.get('model')}`)")
-        else:
-            st.warning("Gemini API: Missing `LLM_API_KEY` in `.env`")
+            status_label = str(health.get("status", "unknown")).upper()
+            llm_info = health.get("llm", {})
+            model_name = llm_info.get("model", "LLM")
+            if status_label == "OK" and llm_info.get("configured"):
+                st.caption(f"🟢 System: OK • `{model_name}`")
+            elif status_label == "OK":
+                st.caption("🟡 System: OK • Missing API Key")
+            else:
+                st.caption(f"🟡 System: {status_label}")
+                db_err = (health.get("database") or {}).get("error")
+                if db_err:
+                    st.caption(f"`{db_err}`")
+    with st_col2:
+        if st.button("↻", key="refresh_status_btn", help="Refresh System Status", use_container_width=True):
+            st.rerun()
 
     st.divider()
-    st.header("RAG & Model Controls")
-    rag_top_k = st.slider("Retrieved Chunks (Top-K)", min_value=1, max_value=15, value=5, step=1)
-    rag_min_sim = st.slider(
-        "Min Similarity Threshold", min_value=0.0, max_value=0.9, value=0.2, step=0.05
-    )
-    temperature = st.slider("Temperature", min_value=0.0, max_value=1.5, value=0.1, step=0.1)
-    max_tokens = st.number_input(
-        "Max Output Tokens", min_value=64, max_value=8192, value=1536, step=128
-    )
-    max_input_tokens = st.number_input(
-        "Input Token Budget", min_value=512, max_value=64000, value=12000, step=500
-    )
+
+    if st.button("＋  New Conversation", use_container_width=True):
+        try:
+            created = _api_request(
+                "POST",
+                "/api/v1/conversations",
+                json={"title": "New Conversation"},
+                timeout=5,
+            )
+            st.session_state.active_session_id = created["id"]
+            st.rerun()
+        except Exception as exc:
+            st.error(str(exc))
+
+    sessions = fetch_conversations()
+    if sessions:
+        if st.session_state.active_session_id not in {s["id"] for s in sessions}:
+            st.session_state.active_session_id = sessions[0]["id"]
+
+        st.caption("Conversations")
+        st.markdown('<span id="cv-sidebar-list"></span>', unsafe_allow_html=True)
+        visible_limit = len(sessions) if st.session_state.show_all_sessions else 5
+        for sess in sessions[:visible_limit]:
+            is_active = sess["id"] == st.session_state.active_session_id
+            title_raw = sess["title"].strip() or "New Conversation"
+            short_title = title_raw if len(title_raw) <= 24 else f"{title_raw[:22]}..."
+            age_label = _format_relative_age(sess.get("updated_at"))
+            row_label = f"{short_title}   {age_label}" if age_label else short_title
+
+            c_item, c_rm = st.columns([5.2, 1])
+            with c_item:
+                if st.button(
+                    row_label,
+                    key=f"conv_{sess['id']}",
+                    type="primary" if is_active else "tertiary",
+                    use_container_width=True,
+                ):
+                    st.session_state.active_session_id = sess["id"]
+                    st.rerun()
+            with c_rm:
+                if st.button(
+                    "✕",
+                    key=f"del_conv_{sess['id']}",
+                    type="tertiary",
+                    help="Delete conversation",
+                    use_container_width=True,
+                ):
+                    try:
+                        _api_request("DELETE", f"/api/v1/conversations/{sess['id']}", timeout=5)
+                        if st.session_state.active_session_id == sess["id"]:
+                            st.session_state.active_session_id = None
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
+
+        if len(sessions) > 5:
+            remaining = len(sessions) - 5
+            toggle_label = "Show Less" if st.session_state.show_all_sessions else f"Show {remaining} More"
+            if st.button(toggle_label, key="toggle_sessions_btn", type="tertiary"):
+                st.session_state.show_all_sessions = not st.session_state.show_all_sessions
+                st.rerun()
+    else:
+        st.caption("No conversations yet.")
 
     st.divider()
     st.caption("cognivault.ai • [github.com/vidyanshu01/cognivault](https://github.com/vidyanshu01/cognivault)")
@@ -248,48 +412,147 @@ tab_rag, tab_reports, tab_kb, tab_templates, tab_structured, tab_eval = st.tabs(
 )
 
 with tab_rag:
-    col_mode, col_scope = st.columns([1.2, 2])
-    with col_mode:
-        assistant_mode = st.radio(
-            "Execution Mode",
-            options=["Grounded RAG", "Tool-Calling Agent"],
-            horizontal=True,
-            help=(
-                "Grounded RAG retrieves top-k chunks directly. "
-                "Tool-Calling Agent lets Gemini invoke document listing/search/read tools."
-            ),
-        )
-    with col_scope:
-        if docs:
-            selected_doc_ids = st.multiselect(
-                "Filter Documents (Grounded RAG mode)",
-                options=list(doc_options.keys()),
-                format_func=lambda doc_id: doc_options[doc_id],
-                disabled=(assistant_mode == "Tool-Calling Agent"),
-            )
-        else:
-            selected_doc_ids = []
-            st.info(
-                "No documents indexed yet. Upload PDF, DOCX, or TXT files in **📄 Knowledge Base**."
-            )
-
     history_messages = (
         load_conversation_messages(st.session_state.active_session_id)
         if st.session_state.active_session_id
         else []
     )
-    for msg in history_messages:
-        with st.chat_message(msg["role"]):
-            meta_dict = msg.get("metadata") or {}
-            if msg["role"] == "assistant" and meta_dict.get("grounded") is False:
-                st.warning("Insufficient matching evidence in uploaded documents.")
-            st.markdown(msg["content"])
-            if meta_dict.get("tool_calls"):
-                render_tool_calls(meta_dict["tool_calls"])
-            if msg.get("citations"):
-                render_citations(msg["citations"])
+    if not history_messages:
+        st.info(
+            "Ask a question below. Use the **📄 Knowledge Base** and **Execution Mode** controls "
+            "attached to the bottom chat box to upload/filter documents or switch between Grounded RAG and Tool-Calling Agent."
+        )
 
-    rag_query = st.chat_input("Ask Cognivault AI...")
+    for msg in history_messages:
+        if msg["role"] == "user":
+            render_user_bubble(msg["content"])
+        else:
+            with st.chat_message("assistant"):
+                meta_dict = msg.get("metadata") or {}
+                if meta_dict.get("grounded") is False:
+                    st.warning("Insufficient matching evidence in uploaded documents.")
+                st.markdown(msg["content"])
+                if meta_dict.get("tool_calls"):
+                    render_tool_calls(meta_dict["tool_calls"])
+                if msg.get("citations"):
+                    render_citations(msg["citations"])
+
+    pending_slot = st.empty()
+    st.markdown("<div style='height: 170px;'></div>", unsafe_allow_html=True)
+
+    with st.container():
+        st.markdown('<span id="cv-composer"></span>', unsafe_allow_html=True)
+        rag_query = st.chat_input("Ask Cognivault AI...", key="rag_chat_input")
+
+        c_kb, c_ctrl, c_mode, c_status = st.columns([1.2, 1.05, 1.25, 1.1])
+        with c_kb:
+            kb_label = f"📄 Docs ({len(docs)})"
+            with st.popover(kb_label, use_container_width=True):
+                st.markdown("**Filter Documents (Grounded RAG)**")
+                if docs:
+                    selected_doc_ids = st.multiselect(
+                        "Scope to specific files",
+                        options=list(doc_options.keys()),
+                        format_func=lambda doc_id: doc_options[doc_id],
+                        key="rag_selected_docs",
+                    )
+                else:
+                    selected_doc_ids = []
+                    st.caption("No documents indexed yet.")
+
+                st.divider()
+                st.markdown("**Quick Upload to Knowledge Base**")
+                quick_files = st.file_uploader(
+                    "PDF, DOCX, or TXT",
+                    type=["pdf", "docx", "txt"],
+                    accept_multiple_files=True,
+                    key="quick_kb_upload",
+                )
+                if st.button("Upload & Index", key="quick_kb_btn", use_container_width=True):
+                    if not quick_files:
+                        st.warning("Select at least one file.")
+                    else:
+                        for up_file in quick_files:
+                            try:
+                                _api_request(
+                                    "POST",
+                                    "/api/v1/documents/upload",
+                                    files={
+                                        "file": (
+                                            up_file.name,
+                                            up_file.getvalue(),
+                                            up_file.type or "application/octet-stream",
+                                        )
+                                    },
+                                    timeout=180,
+                                )
+                            except Exception as exc:
+                                st.error(f"{up_file.name}: {exc}")
+                        st.rerun()
+
+        with c_ctrl:
+            with st.popover("⚙️ Controls", use_container_width=True):
+                st.markdown("**RAG & Model Controls**")
+                st.slider(
+                    "Retrieved Chunks (Top-K)",
+                    min_value=1,
+                    max_value=15,
+                    step=1,
+                    key="rag_top_k",
+                )
+                st.slider(
+                    "Min Similarity Threshold",
+                    min_value=0.0,
+                    max_value=0.9,
+                    step=0.05,
+                    key="rag_min_sim",
+                )
+                st.slider(
+                    "Temperature",
+                    min_value=0.0,
+                    max_value=1.5,
+                    step=0.1,
+                    key="llm_temperature",
+                )
+                st.number_input(
+                    "Max Output Tokens",
+                    min_value=64,
+                    max_value=8192,
+                    step=128,
+                    key="llm_max_tokens",
+                )
+                st.number_input(
+                    "Input Token Budget",
+                    min_value=512,
+                    max_value=64000,
+                    step=500,
+                    key="llm_max_input_tokens",
+                )
+
+        rag_top_k = int(st.session_state["rag_top_k"])
+        rag_min_sim = float(st.session_state["rag_min_sim"])
+        temperature = float(st.session_state["llm_temperature"])
+        max_tokens = int(st.session_state["llm_max_tokens"])
+        max_input_tokens = int(st.session_state["llm_max_input_tokens"])
+
+        with c_mode:
+            assistant_mode = st.selectbox(
+                "Execution Mode",
+                options=["Grounded RAG", "Tool-Calling Agent"],
+                label_visibility="collapsed",
+                key="rag_execution_mode",
+            )
+
+        with c_status:
+            if not docs:
+                st.caption("📂 No docs")
+            elif assistant_mode == "Tool-Calling Agent":
+                st.caption(f"🔧 Agent • {len(docs)} doc(s)")
+            elif selected_doc_ids:
+                st.caption(f"🎯 {len(selected_doc_ids)}/{len(docs)} filtered")
+            else:
+                st.caption(f"📚 All {len(docs)} doc(s)")
+
     if rag_query:
         if not st.session_state.active_session_id:
             try:
@@ -303,59 +566,59 @@ with tab_rag:
             except Exception:
                 pass
 
-        with st.chat_message("user"):
-            st.markdown(rag_query)
+        with pending_slot.container():
+            render_user_bubble(rag_query)
 
-        with st.chat_message("assistant"):
-            with st.spinner(f"Running {assistant_mode} with conversation memory..."):
-                try:
-                    if assistant_mode == "Tool-Calling Agent":
-                        res = _api_request(
-                            "POST",
-                            "/api/v1/assistant/ask",
-                            json={
-                                "query": rag_query,
-                                "session_id": st.session_state.active_session_id,
-                                "temperature": float(temperature),
-                                "max_tokens": int(max_tokens),
-                            },
-                            timeout=120,
-                        )
-                        st.markdown(res["answer"])
-                        render_tool_calls(res.get("tool_calls", []))
-                        render_citations(res.get("citations", []))
-                        st.caption(
-                            f"Mode: `Tool-Calling Agent` | Tools used: `{len(res.get('tool_calls', []))}` | "
-                            f"Model: `{res['model']}`"
-                        )
-                    else:
-                        res = _api_request(
-                            "POST",
-                            "/api/v1/rag/query",
-                            json={
-                                "query": rag_query,
-                                "session_id": st.session_state.active_session_id,
-                                "top_k": int(rag_top_k),
-                                "min_similarity": float(rag_min_sim),
-                                "document_ids": selected_doc_ids or None,
-                                "temperature": float(temperature),
-                                "max_tokens": int(max_tokens),
-                                "max_input_tokens": int(max_input_tokens),
-                            },
-                            timeout=90,
-                        )
-                        if not res["grounded"]:
-                            st.warning("Insufficient matching evidence in uploaded documents.")
-                        st.markdown(res["answer"])
-                        render_citations(res.get("citations", []))
-                        tokens = res["tokens"]
-                        st.caption(
-                            f"Grounded: `{res['grounded']}` | Citations: `{len(res.get('citations', []))}` | "
-                            f"Model: `{res['model']}` | Input Tokens: `{tokens['estimated_input_tokens']}`"
-                        )
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
+            with st.chat_message("assistant"):
+                with st.spinner(f"Running {assistant_mode}..."):
+                    try:
+                        if assistant_mode == "Tool-Calling Agent":
+                            res = _api_request(
+                                "POST",
+                                "/api/v1/assistant/ask",
+                                json={
+                                    "query": rag_query,
+                                    "session_id": st.session_state.active_session_id,
+                                    "temperature": float(temperature),
+                                    "max_tokens": int(max_tokens),
+                                },
+                                timeout=120,
+                            )
+                            st.markdown(res["answer"])
+                            render_tool_calls(res.get("tool_calls", []))
+                            render_citations(res.get("citations", []))
+                            st.caption(
+                                f"Mode: `Tool-Calling Agent` | Tools used: `{len(res.get('tool_calls', []))}` | "
+                                f"Model: `{res['model']}`"
+                            )
+                        else:
+                            res = _api_request(
+                                "POST",
+                                "/api/v1/rag/query",
+                                json={
+                                    "query": rag_query,
+                                    "session_id": st.session_state.active_session_id,
+                                    "top_k": int(rag_top_k),
+                                    "min_similarity": float(rag_min_sim),
+                                    "document_ids": selected_doc_ids or None,
+                                    "temperature": float(temperature),
+                                    "max_tokens": int(max_tokens),
+                                    "max_input_tokens": int(max_input_tokens),
+                                },
+                                timeout=90,
+                            )
+                            if not res["grounded"]:
+                                st.warning("Insufficient matching evidence in uploaded documents.")
+                            st.markdown(res["answer"])
+                            render_citations(res.get("citations", []))
+                            tokens = res["tokens"]
+                            st.caption(
+                                f"Grounded: `{res['grounded']}` | Citations: `{len(res.get('citations', []))}` | "
+                                f"Model: `{res['model']}` | Input Tokens: `{tokens['estimated_input_tokens']}`"
+                            )
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
 
 with tab_reports:
     col_sum, col_rep = st.columns(2)
@@ -625,16 +888,28 @@ with tab_templates:
         )
 
     for msg in st.session_state.messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-            if msg.get("meta"):
-                st.caption(msg["meta"])
+        if msg["role"] == "user":
+            render_user_bubble(msg["content"])
+        else:
+            with st.chat_message("assistant"):
+                st.markdown(msg["content"])
+                if msg.get("meta"):
+                    st.caption(msg["meta"])
 
-    prompt = st.chat_input("Run a prompt template task...")
-    if prompt:
+    with st.form("template_prompt_form", clear_on_submit=True):
+        f_col1, f_col2 = st.columns([5, 1])
+        with f_col1:
+            prompt = st.text_input(
+                "Prompt",
+                placeholder="Run a prompt template task...",
+                label_visibility="collapsed",
+            )
+        with f_col2:
+            submitted = st.form_submit_button("Run", type="primary", use_container_width=True)
+
+    if submitted and prompt.strip():
         st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
+        render_user_bubble(prompt)
 
         with st.chat_message("assistant"):
             with st.spinner("Running prompt template via FastAPI..."):

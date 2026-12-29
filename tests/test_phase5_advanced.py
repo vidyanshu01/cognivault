@@ -2,14 +2,15 @@
 
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from backend.core.config import Settings
 from backend.schemas.documents import VectorSearchHit
 from backend.schemas.llm import ReportSection, ReportStructuredOutput
 from backend.schemas.rag import Citation
-from backend.services.agent_tools import _build_knowledge_tools
+from backend.services.agent_tools import _build_knowledge_tools, _run_gemini_native_tools
 from backend.services.rag_service import _build_retrieval_query
 from backend.services.report_service import render_report_markdown
 
@@ -98,6 +99,64 @@ class TestAgentTools(unittest.TestCase):
         self.assertEqual(len(collected), 1)
         self.assertEqual(out1[0]["source"], "[Source 1]")
         self.assertEqual(out2[0]["source"], "[Source 1]")
+
+    def test_gemini_native_tool_loop_preserves_thought_signature(self) -> None:
+        cfg = Settings(llm_api_key="test-key", llm_model="gemini-2.5-flash")
+        dummy_tool = MagicMock()
+        dummy_tool.invoke.return_value = json.dumps([{"filename": "policy.txt"}])
+
+        turn1 = MagicMock(status_code=200)
+        turn1.json.return_value = {
+            "candidates": [
+                {
+                    "content": {
+                        "role": "model",
+                        "parts": [
+                            {
+                                "thoughtSignature": "sig-xyz-123",
+                                "functionCall": {"name": "list_knowledge_documents", "args": {}},
+                            }
+                        ],
+                    }
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        }
+        turn2 = MagicMock(status_code=200)
+        turn2.json.return_value = {
+            "candidates": [
+                {"content": {"role": "model", "parts": [{"text": "Indexed: policy.txt"}]}}
+            ],
+            "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 6, "totalTokenCount": 26},
+        }
+
+        sent_payloads: list[dict] = []
+
+        def fake_post(_url, headers=None, json=None):
+            sent_payloads.append(json)
+            return turn1 if len(sent_payloads) == 1 else turn2
+
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.post.side_effect = fake_post
+
+        with patch("backend.services.agent_tools.httpx.Client", return_value=mock_client):
+            answer, traces, usage = _run_gemini_native_tools(
+                cfg=cfg,
+                query="List docs",
+                history=[],
+                tool_map={"list_knowledge_documents": dummy_tool},
+                temperature=0.1,
+                max_tokens=256,
+                max_iterations=4,
+            )
+
+        self.assertEqual(answer, "Indexed: policy.txt")
+        self.assertEqual(len(traces), 1)
+        self.assertEqual(usage["total_tokens"], 26)
+        # Verify thoughtSignature was preserved verbatim in turn 2 history
+        model_turn_in_req2 = sent_payloads[1]["contents"][1]
+        self.assertEqual(model_turn_in_req2["parts"][0]["thoughtSignature"], "sig-xyz-123")
 
 
 if __name__ == "__main__":

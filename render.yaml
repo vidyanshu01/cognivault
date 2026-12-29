@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: cognivault-backend
+    runtime: docker
+    dockerfilePath: ./docker/backend.Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cognivault-db
+          property: connectionString
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
+      - key: LLM_MODEL
+        value: gemini-2.5-flash
+      - key: EMBEDDING_MODEL
+        value: BAAI/bge-base-en-v1.5
+      - key: EMBEDDING_DIMENSION
+        value: "768"
+      - key: FASTEMBED_CACHE_PATH
+        value: /tmp/fastembed_cache
+
+  - type: web
+    name: cognivault-frontend
+    runtime: docker
+    dockerfilePath: ./docker/frontend.Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: cognivault-backend
+          property: hostport
+
+databases:
+  - name: cognivault-db
+    databaseName: knowledge_assistant
+    user: postgres
+    plan: free
+    postgresMajorVersion: "16"

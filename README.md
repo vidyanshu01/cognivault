@@ -3,7 +3,8 @@
 **Cognivault AI** — *Turn Documents into Intelligence.*
 Website: `cognivault.ai` | GitHub: [github.com/vidyanshu01/cognivault](https://github.com/vidyanshu01/cognivault)
 
-> 📘 **Full Technical Reference:** See [docs/ARCHITECTURE_AND_REFERENCE.md](docs/ARCHITECTURE_AND_REFERENCE.md) for a complete walkthrough of how the website works along with all parameters, environment settings, ORM models, API schemas, and service methods.
+* **Full Technical Reference:** See [docs/ARCHITECTURE_AND_REFERENCE.md](docs/ARCHITECTURE_AND_REFERENCE.md) for a complete walkthrough of how the website works along with all parameters, environment settings, ORM models, API schemas, and service methods.
+* **Cloud & GitHub Deployment:** See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [render.yaml](render.yaml).
 
 Cognivault is a full-stack, production-ready **Retrieval-Augmented Generation (RAG)** platform where users upload enterprise **PDF, DOCX, and TXT** documents to ask citation-backed questions, run multi-turn conversations with persistent memory, invoke LLM tool calls, generate short or detailed summaries, export structured JSON/Markdown reports, and evaluate RAG grounding quality.
 

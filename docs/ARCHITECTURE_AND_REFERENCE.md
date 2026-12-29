@@ -245,18 +245,24 @@ All runtime settings are loaded by `Settings(BaseSettings)` from `.env` and cach
 
 ## 7. Streamlit UI Controls (`frontend/app.py`)
 
-### Sidebar Controls
-* **Conversation Memory:** `+ New Chat`, `Delete Chat`, and `Active Session` selector backed by `/api/v1/conversations`.
-* **System Status:** `Refresh Status` button displaying FastAPI health (`ok`/`degraded`) and Gemini API readiness.
-* **RAG & Model Controls:**
-  * `Retrieved Chunks (Top-K)`: `1–15` (default `5`)
-  * `Min Similarity Threshold`: `0.0–0.9` (default `0.2`, step `0.05`)
-  * `Temperature`: `0.0–1.5` (default `0.1`, step `0.1`)
-  * `Max Output Tokens`: `64–8192` (default `1536`, step `128`)
-  * `Input Token Budget`: `512–64000` (default `12000`, step `500`)
+### Sidebar Controls (Top-Left Brand, Status & Conversations)
+* **Brand & System Status (Top-Left):** SVG icon + **Cognivault AI** header, followed immediately by a compact status indicator (`🟢 System: OK • gemini-2.5-flash` or degraded error) and `↻` refresh button.
+* **Conversation List:** `＋ New Conversation` button followed by a flat, clickable list of saved conversations with relative ages (`now`, `15m`, `2h`, `2d`), inline `✕` delete buttons, and a `Show N More` toggle (backed by `/api/v1/conversations`).
+
+### Bottom-Docked Chat Composer (`🧠 Assistant & Q&A` Tab)
+* **Always Pinned to Bottom:** Fixed bottom composer box housing `Ask Cognivault AI...` and four attached controls directly underneath:
+  * **`📄 Docs (N)` Popover:** Filter documents for Grounded RAG mode or quick-upload PDF/DOCX/TXT files directly into the knowledge base.
+  * **`⚙️ Controls` Popover (RAG & Model Controls):**
+    * `Retrieved Chunks (Top-K)`: `1–15` (default `5`)
+    * `Min Similarity Threshold`: `0.0–0.9` (default `0.2`, step `0.05`)
+    * `Temperature`: `0.0–1.5` (default `0.1`, step `0.1`)
+    * `Max Output Tokens`: `64–8192` (default `1536`, step `128`)
+    * `Input Token Budget`: `512–64000` (default `12000`, step `500`)
+  * **`Execution Mode` Selector:** Switch between `Grounded RAG` and `Tool-Calling Agent`.
+  * **Scope Indicator:** Live summary (`All N doc(s)`, `K/N filtered`, or `Agent • N doc(s)`).
 
 ### UI Tabs
-1. **`🧠 Assistant & Q&A`:** Switch between `Grounded RAG` (with document filter + `[Source N]` citation cards) and `Tool-Calling Agent` (with expandable `🔧 Tool Calls` execution traces).
+1. **`🧠 Assistant & Q&A`:** Grounded RAG with `[Source N]` citation cards and Tool-Calling Agent with expandable `🔧 Tool Calls` traces.
 2. **`📑 Summarize & Reports`:** Left panel runs short/detailed summarization with `.md` download; right panel builds structured enterprise reports with Markdown preview, JSON inspector, and `.md`/`.json` downloads.
 3. **`📄 Knowledge Base`:** Multi-file upload (`pdf`, `docx`, `txt`) with custom chunk size/overlap, indexed document browser, chunk inspector, deletion, and semantic vector search preview.
 4. **`💬 Prompt Templates`:** Interactive playground for all 5 registered prompt templates with manual reference context.
