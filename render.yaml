@@ -43,6 +43,5 @@ services:
 databases:
   - name: cognivault-db
     databaseName: knowledge_assistant
-    user: postgres
     plan: free
     postgresMajorVersion: "16"
