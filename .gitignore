@@ -6,7 +6,7 @@ __pycache__/
 venv/
 env/
 .pytest_cache/
-
+sample_docs/
 # Environment & Secrets
 .env
 
