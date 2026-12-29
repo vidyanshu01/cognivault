@@ -58,6 +58,7 @@ If you prefer hosting the UI on **Streamlit Community Cloud**:
    ```toml
    BACKEND_URL = "https://your-backend-url-here"
    ```
+4. **Prevent Free-Tier Cold Starts (Optional):** Set up a free monitor on [uptimerobot.com](https://uptimerobot.com) or [cron-job.org](https://cron-job.org) to send an HTTP `GET` request to `https://cognivault-backend-d0sc.onrender.com/health` every 10–14 minutes.
 
 ---
 

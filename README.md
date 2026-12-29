@@ -12,6 +12,9 @@ app_port: 7860
 **Cognivault AI** — *Turn Documents into Intelligence.*
 Website: `cognivault.ai` | GitHub: [github.com/vidyanshu01/cognivault](https://github.com/vidyanshu01/cognivault)
 
+* **Live App (Streamlit Cloud):** [cognivault-k7pb2pgezqmmbqza2b5hci.streamlit.app](https://cognivault-k7pb2pgezqmmbqza2b5hci.streamlit.app/)
+* **Live API Docs (FastAPI Swagger):** [cognivault-backend-d0sc.onrender.com/docs](https://cognivault-backend-d0sc.onrender.com/docs)
+* **Backend Health Endpoint:** [cognivault-backend-d0sc.onrender.com/health](https://cognivault-backend-d0sc.onrender.com/health)
 * **Full Technical Reference:** See [docs/ARCHITECTURE_AND_REFERENCE.md](docs/ARCHITECTURE_AND_REFERENCE.md) for a complete walkthrough of how the website works along with all parameters, environment settings, ORM models, API schemas, and service methods.
 * **Cloud & GitHub Deployment:** See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [render.yaml](render.yaml).
 
