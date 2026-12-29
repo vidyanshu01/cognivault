@@ -13,43 +13,79 @@ This guide covers pushing **Cognivault – Enterprise Knowledge Assistant** to G
 2. Stage, commit, and push to `origin/main`:
    ```powershell
    git add .
-   git commit -m "Complete Cognivault AI phases 1-6, UI polish, docs, and cloud deployment"
+   git commit -m "Update Cognivault AI"
    git push origin main
    ```
 3. **GitHub Actions CI:** Every push to `main` automatically triggers [.github/workflows/ci.yml](../.github/workflows/ci.yml) to check syntax and run all unit/integration tests.
 
 ---
 
-## 2. Cloud Deployment Option A: Render Blueprint (`render.yaml`)
+## 2. Option 2 (Recommended Fast Free Stack): Neon + Cloud Run / Koyeb + Streamlit Community Cloud
 
-The repository includes [render.yaml](../render.yaml), which provisions:
-- `cognivault-db`: Managed PostgreSQL 16 (supports `pgvector`; `init_db()` enables `CREATE EXTENSION IF NOT EXISTS vector` automatically on startup)
-- `cognivault-backend`: FastAPI Docker web service (`docker/backend.Dockerfile`)
-- `cognivault-frontend`: Streamlit Docker web service (`docker/frontend.Dockerfile`) connected internally to `cognivault-backend`
+Splitting the database, backend, and frontend across purpose-built free tiers avoids Render's 30-day Postgres expiration and gives much faster UI loading:
 
-### Steps on Render
-1. Sign in at [dashboard.render.com](https://dashboard.render.com) and connect your GitHub account.
-2. Click **New + → Blueprint** and select `vidyanshu01/cognivault` (`main` branch).
-3. When prompted for `LLM_API_KEY`, paste your Gemini API key.
-4. Click **Apply** to deploy all three services.
-5. Note on Render Free Tier:
-   - Free web services spin down after 15 minutes of inactivity and have 512 MB RAM; for `BAAI/bge-base-en-v1.5` ONNX embeddings in production, a Starter (1–2 GB RAM) instance or switching `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` (`EMBEDDING_DIMENSION=384`) is recommended if RAM is tight.
+### Step A: Database — Neon PostgreSQL (`pgvector`, Free 1 GB, Never Expires)
+1. Create a free project at [neon.tech](https://neon.tech) (PostgreSQL 16).
+2. Copy your **Connection String** (`postgresql://...?sslmode=require`).
+   * Cognivault automatically normalizes `postgresql://` → `postgresql+psycopg://` and enables `CREATE EXTENSION IF NOT EXISTS vector` on startup.
+
+### Step B: Backend — FastAPI (`docker/backend.Dockerfile`)
+Deploy the backend container on **Google Cloud Run** (2M requests/mo free, up to 2–4 GiB RAM) or **Koyeb** (free tier, 1–5s wake):
+
+* **Google Cloud Run (Best RAM & Speed — supports `BAAI/bge-base-en-v1.5` 768-dim):**
+  1. Install [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and run:
+     ```powershell
+     gcloud auth login
+     gcloud run deploy cognivault-backend `
+       --source . `
+       --region us-central1 `
+       --allow-unauthenticated `
+       --memory 2Gi `
+       --set-env-vars "APP_ENV=production,LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/,LLM_MODEL=gemini-2.5-flash,EMBEDDING_MODEL=BAAI/bge-base-en-v1.5,EMBEDDING_DIMENSION=768" `
+       --set-env-vars "DATABASE_URL=<YOUR_NEON_URL>,LLM_API_KEY=<YOUR_GEMINI_API_KEY>"
+     ```
+     *(Make sure Cloud Run uses `docker/backend.Dockerfile`, e.g., copy it to `Dockerfile` temporarily or deploy via Cloud Build.)*
+* **Or Koyeb / Render Free (`512 MB` RAM — use `BAAI/bge-small-en-v1.5`):**
+  * Repository: `vidyanshu01/cognivault` (`main`), Dockerfile: `docker/backend.Dockerfile`
+  * Environment variables:
+    * `DATABASE_URL` = `<YOUR_NEON_URL>`
+    * `LLM_API_KEY` = `<YOUR_GEMINI_API_KEY>`
+    * `LLM_BASE_URL` = `https://generativelanguage.googleapis.com/v1beta/openai/`
+    * `LLM_MODEL` = `gemini-2.5-flash`
+    * `EMBEDDING_MODEL` = `BAAI/bge-small-en-v1.5`
+    * `EMBEDDING_DIMENSION` = `384`
+  * Health check path: `/health`
+
+Copy the live backend HTTPS URL (e.g., `https://cognivault-backend-xxxx.run.app` or `https://cognivault-backend-d0sc.onrender.com`).
+
+### Step C: Frontend — Streamlit Community Cloud (Free & Fast)
+1. Go to [share.streamlit.io](https://share.streamlit.io) and click **Create app**.
+2. Select:
+   * **Repository:** `vidyanshu01/cognivault`
+   * **Branch:** `main`
+   * **Main file path:** `frontend/app.py` *(Streamlit Cloud automatically uses `frontend/requirements.txt` for fast ~20s builds!)*
+3. Open **Advanced settings → Secrets** and add:
+   ```toml
+   BACKEND_URL = "https://your-backend-url-here"
+   ```
+4. Click **Deploy!**
 
 ---
 
-## 3. Cloud Deployment Option B: Cloud VM (AWS EC2 / DigitalOcean / Azure / GCP)
+## 3. Alternative A: Render Blueprint (`render.yaml`)
+
+The repository also includes [render.yaml](../render.yaml) for one-click deployment on [dashboard.render.com](https://dashboard.render.com) (**New + → Blueprint**). Note that Render Free web services have a 512 MB RAM cap (configured with `BAAI/bge-small-en-v1.5`), and Render Free Postgres expires after 30 days.
+
+---
+
+## 4. Alternative B: Cloud VM (AWS EC2 / DigitalOcean / Oracle Cloud Always Free)
 
 For full control with persistent volumes (`pgdata` and `hf_cache`):
-1. Provision an Ubuntu 24.04 VM (2+ GB RAM) with Docker Engine & Docker Compose installed.
-2. Clone your repo and create `.env`:
-   ```bash
-   git clone https://github.com/vidyanshu01/cognivault.git
-   cd cognivault
-   cp .env.example .env
-   nano .env  # Set LLM_API_KEY, strong POSTGRES_PASSWORD, and ports
-   ```
-3. Start the stack in detached mode:
-   ```bash
-   docker compose up -d --build
-   ```
-4. Place **Caddy** or **Nginx** in front of port `8501` (Streamlit) and `8001` (FastAPI) with HTTPS/TLS enabled, and restrict CORS `allow_origins` in `backend/main.py` to your domain.
+```bash
+git clone https://github.com/vidyanshu01/cognivault.git
+cd cognivault
+cp .env.example .env
+nano .env  # Set LLM_API_KEY and strong POSTGRES_PASSWORD
+docker compose up -d --build
+```
+Place **Caddy** or **Nginx** in front of port `8501` (Streamlit) and `8001` (FastAPI) with HTTPS/TLS enabled.

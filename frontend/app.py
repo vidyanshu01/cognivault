@@ -9,12 +9,19 @@ from typing import Any
 import requests
 import streamlit as st
 
-_raw_backend_url = os.getenv("BACKEND_URL", "http://localhost:8000").strip().rstrip("/")
-BACKEND_URL = (
-    _raw_backend_url
-    if _raw_backend_url.startswith(("http://", "https://"))
-    else f"http://{_raw_backend_url}"
-)
+def _resolve_backend_url() -> str:
+    """Resolve backend URL from environment variable or Streamlit Cloud secrets."""
+    raw = os.getenv("BACKEND_URL", "").strip()
+    if not raw:
+        try:
+            raw = str(st.secrets.get("BACKEND_URL", "")).strip()
+        except Exception:
+            raw = ""
+    raw = (raw or "http://localhost:8000").rstrip("/")
+    return raw if raw.startswith(("http://", "https://")) else f"http://{raw}"
+
+
+BACKEND_URL = _resolve_backend_url()
 
 st.set_page_config(
     page_title="Cognivault – Enterprise Knowledge Assistant",
