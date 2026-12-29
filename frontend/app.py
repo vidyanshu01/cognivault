@@ -160,7 +160,7 @@ def _api_request(method: str, path: str, **kwargs: Any) -> Any:
 def fetch_health() -> dict[str, Any]:
     """Query the FastAPI /health endpoint."""
     try:
-        return _api_request("GET", "/health", timeout=5)
+        return _api_request("GET", "/health", timeout=15)
     except requests.RequestException as exc:
         return {"error": str(exc)}
 
@@ -168,7 +168,7 @@ def fetch_health() -> dict[str, Any]:
 def fetch_templates() -> dict[str, Any]:
     """Fetch registered prompt templates and structured schemas from FastAPI."""
     try:
-        return _api_request("GET", "/api/v1/llm/templates", timeout=5)
+        return _api_request("GET", "/api/v1/llm/templates", timeout=15)
     except Exception:
         return {
             "templates": [
@@ -190,7 +190,7 @@ def fetch_templates() -> dict[str, Any]:
 def fetch_documents() -> list[dict[str, Any]]:
     """Fetch indexed documents from FastAPI."""
     try:
-        return _api_request("GET", "/api/v1/documents", timeout=5)
+        return _api_request("GET", "/api/v1/documents", timeout=15)
     except Exception:
         return []
 
@@ -198,7 +198,7 @@ def fetch_documents() -> list[dict[str, Any]]:
 def fetch_conversations() -> list[dict[str, Any]]:
     """Fetch persisted conversation sessions."""
     try:
-        return _api_request("GET", "/api/v1/conversations", timeout=5)
+        return _api_request("GET", "/api/v1/conversations", timeout=15)
     except Exception:
         return []
 

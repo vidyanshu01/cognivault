@@ -38,7 +38,7 @@ services:
         fromService:
           type: web
           name: cognivault-backend
-          property: hostport
+          envVarKey: RENDER_EXTERNAL_URL
 
 databases:
   - name: cognivault-db
