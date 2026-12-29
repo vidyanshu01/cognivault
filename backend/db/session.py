@@ -31,11 +31,26 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Ensure pgvector extension and ORM tables exist."""
+    """Ensure pgvector extension and ORM tables exist (and align empty vector column dim)."""
     from backend.db.models import Base
 
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        row = conn.execute(
+            text(
+                "SELECT format_type(a.atttypid, a.atttypmod) "
+                "FROM pg_attribute a "
+                "JOIN pg_class c ON c.oid = a.attrelid "
+                "WHERE c.relname = 'document_chunks' AND a.attname = 'embedding' "
+                "AND NOT a.attisdropped"
+            )
+        ).first()
+        expected_type = f"vector({settings.embedding_dimension})"
+        if row and row[0] != expected_type:
+            chunk_count = conn.execute(text("SELECT COUNT(*) FROM document_chunks")).scalar() or 0
+            if chunk_count == 0:
+                conn.execute(text("DROP TABLE document_chunks"))
+
     Base.metadata.create_all(bind=engine)
     try:
         with engine.begin() as conn:

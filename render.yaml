@@ -20,11 +20,11 @@ services:
       - key: LLM_MODEL
         value: gemini-2.5-flash
       - key: EMBEDDING_MODEL
-        value: BAAI/bge-base-en-v1.5
+        value: BAAI/bge-small-en-v1.5
       - key: EMBEDDING_DIMENSION
-        value: "768"
+        value: "384"
       - key: FASTEMBED_CACHE_PATH
-        value: /tmp/fastembed_cache
+        value: /app/.fastembed_cache
 
   - type: web
     name: cognivault-frontend

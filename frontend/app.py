@@ -148,12 +148,17 @@ def _api_request(method: str, path: str, **kwargs: Any) -> Any:
     """Send an HTTP request to FastAPI and surface detailed errors cleanly."""
     resp = requests.request(method, f"{BACKEND_URL}{path}", **kwargs)
     if not resp.ok:
-        detail = resp.text
+        raw_text = resp.text.strip()
+        if raw_text.lower().startswith(("<!doctype", "<html")):
+            raise RuntimeError(
+                f"HTTP {resp.status_code}: Backend is unavailable or restarting. Please retry in a moment."
+            )
+        detail = raw_text
         try:
             detail = resp.json().get("detail", detail)
         except ValueError:
             pass
-        raise RuntimeError(f"HTTP {resp.status_code}: {detail}")
+        raise RuntimeError(f"HTTP {resp.status_code}: {detail[:500]}")
     return resp.json()
 
 
@@ -161,7 +166,7 @@ def fetch_health() -> dict[str, Any]:
     """Query the FastAPI /health endpoint."""
     try:
         return _api_request("GET", "/health", timeout=15)
-    except requests.RequestException as exc:
+    except Exception as exc:
         return {"error": str(exc)}
 
 
